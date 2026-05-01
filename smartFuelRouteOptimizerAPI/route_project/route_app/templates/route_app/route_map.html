@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Fuel Route Map</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f5f5f0;
+      color: #1a1a18;
+      min-height: 100vh;
+      padding: 24px 16px;
+    }
+
+    .page { max-width: 900px; margin: 0 auto; }
+
+    h1 {
+      font-size: 20px;
+      font-weight: 500;
+      margin-bottom: 20px;
+      color: #1a1a18;
+    }
+
+    .route-label {
+      font-size: 13px;
+      color: #73726c;
+      margin-bottom: 4px;
+    }
+
+    .route-title {
+      font-size: 22px;
+      font-weight: 500;
+      margin-bottom: 20px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .stat {
+      background: #ffffff;
+      border: 0.5px solid rgba(0,0,0,0.12);
+      border-radius: 10px;
+      padding: 12px 16px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      color: #73726c;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .stat-value {
+      font-size: 20px;
+      font-weight: 500;
+      color: #1a1a18;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      background: #ffffff;
+      border: 0.5px solid rgba(0,0,0,0.12);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      cursor: pointer;
+    }
+
+    .tooltip {
+      position: absolute;
+      background: #ffffff;
+      border: 0.5px solid rgba(0,0,0,0.2);
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 13px;
+      pointer-events: none;
+      display: none;
+      z-index: 10;
+      max-width: 220px;
+      line-height: 1.6;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+    }
+
+    .tooltip-name { font-weight: 500; font-size: 14px; margin-bottom: 2px; }
+    .tooltip-city { color: #73726c; font-size: 12px; margin-bottom: 6px; }
+    .tooltip-row { display: flex; justify-content: space-between; gap: 16px; }
+    .tooltip-row span:first-child { color: #73726c; }
+    .tooltip-total { margin-top: 6px; padding-top: 6px; border-top: 0.5px solid rgba(0,0,0,0.1); font-weight: 500; }
+
+    .legend {
+      display: flex;
+      gap: 20px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      color: #73726c;
+      align-items: center;
+      margin-bottom: 24px;
+    }
+
+    .leg { display: flex; align-items: center; gap: 6px; }
+
+    .ldot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .stops-section { margin-top: 8px; }
+
+    .stops-section h2 {
+      font-size: 15px;
+      font-weight: 500;
+      margin-bottom: 12px;
+      color: #1a1a18;
+    }
+
+    .stops-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+
+    .stop-card {
+      background: #ffffff;
+      border: 0.5px solid rgba(0,0,0,0.12);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+
+    .stop-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .stop-num {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      background: #D85A30;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .stop-name { font-weight: 500; font-size: 14px; }
+    .stop-city { font-size: 12px; color: #73726c; }
+
+    .stop-rows { border-top: 0.5px solid rgba(0,0,0,0.08); padding-top: 10px; }
+
+    .stop-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      padding: 3px 0;
+    }
+
+    .stop-row span:first-child { color: #73726c; }
+
+    .stop-row.total {
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 0.5px solid rgba(0,0,0,0.1);
+      font-weight: 500;
+      font-size: 14px;
+    }
+
+    .replay-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 10px;
+      padding: 7px 14px;
+      font-size: 13px;
+      border: 0.5px solid rgba(0,0,0,0.2);
+      border-radius: 8px;
+      background: transparent;
+      color: #1a1a18;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .replay-btn:hover { background: rgba(0,0,0,0.04); }
+
+    .error-box {
+      background: #fff5f5;
+      border: 0.5px solid #f09595;
+      border-radius: 10px;
+      padding: 20px;
+      color: #791F1F;
+      font-size: 14px;
+    }
+
+    .form-section {
+      background: #ffffff;
+      border: 0.5px solid rgba(0,0,0,0.12);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+
+    .form-section h2 {
+      font-size: 15px;
+      font-weight: 500;
+      margin-bottom: 14px;
+    }
+
+    .form-row { display: flex; gap: 10px; flex-wrap: wrap; }
+
+    input[type=text] {
+      flex: 1;
+      min-width: 180px;
+      padding: 9px 12px;
+      font-size: 14px;
+      border: 0.5px solid rgba(0,0,0,0.2);
+      border-radius: 8px;
+      background: #fafaf8;
+      color: #1a1a18;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input[type=text]:focus { border-color: #185FA5; }
+
+    button[type=submit] {
+      padding: 9px 20px;
+      font-size: 14px;
+      font-weight: 500;
+      background: #185FA5;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    button[type=submit]:hover { background: #0C447C; }
+    button[type=submit]:disabled { background: #B5D4F4; cursor: not-allowed; }
+
+    #loading {
+      display: none;
+      text-align: center;
+      padding: 40px;
+      color: #73726c;
+      font-size: 14px;
+    }
+
+    .spinner {
+      width: 24px; height: 24px;
+      border: 2px solid rgba(0,0,0,0.1);
+      border-top-color: #185FA5;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 12px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <h1>Fuel Route Optimizer</h1>
+
+  <div class="form-section">
+    <h2>Plan your route</h2>
+    <div class="form-row">
+      <input type="text" id="start-input" placeholder="Start city (e.g. New York, NY)" />
+      <input type="text" id="end-input" placeholder="End city (e.g. Chicago, IL)" />
+      <button type="submit" id="go-btn" onclick="fetchRoute()">Calculate route</button>
+    </div>
+  </div>
+
+  <div id="loading">
+    <div class="spinner"></div>
+    Calculating optimal route and fuel stops...
+  </div>
+
+  <div id="error-area"></div>
+  <div id="result-area" style="display:none"></div>
+
+</div>
+
+<script>
+const API_URL = '/api/route/';
+
+async function fetchRoute() {
+  const start = document.getElementById('start-input').value.trim();
+  const end = document.getElementById('end-input').value.trim();
+  const btn = document.getElementById('go-btn');
+  const errorArea = document.getElementById('error-area');
+  const resultArea = document.getElementById('result-area');
+  const loading = document.getElementById('loading');
+
+  if (!start || !end) {
+    errorArea.innerHTML = '<div class="error-box">Please enter both a start and end city.</div>';
+    return;
+  }
+
+  errorArea.innerHTML = '';
+  resultArea.style.display = 'none';
+  loading.style.display = 'block';
+  btn.disabled = true;
+  btn.textContent = 'Calculating...';
+
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ start, end })
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(data.error || 'API error');
+    }
+
+    loading.style.display = 'none';
+    btn.disabled = false;
+    btn.textContent = 'Calculate route';
+    renderResult(data);
+
+  } catch (err) {
+    loading.style.display = 'none';
+    btn.disabled = false;
+    btn.textContent = 'Calculate route';
+    errorArea.innerHTML = `<div class="error-box">Error: ${err.message}</div>`;
+  }
+}
+
+function renderResult(data) {
+  const area = document.getElementById('result-area');
+  area.style.display = 'block';
+
+  const avgPrice = data.fuel_stops.length
+    ? (data.fuel_stops.reduce((s, x) => s + x.price_per_gallon, 0) / data.fuel_stops.length).toFixed(3)
+    : 'N/A';
+
+  area.innerHTML = `
+    <div class="route-label">Route</div>
+    <div class="route-title">${data.start} → ${data.end}</div>
+
+    <div class="stats">
+      <div class="stat"><div class="stat-label">Total distance</div><div class="stat-value">${data.total_distance_miles.toFixed(1)} mi</div></div>
+      <div class="stat"><div class="stat-label">Total fuel cost</div><div class="stat-value">$${data.total_fuel_cost_usd.toFixed(2)}</div></div>
+      <div class="stat"><div class="stat-label">Fuel stops</div><div class="stat-value">${data.fuel_stops.length}</div></div>
+      <div class="stat"><div class="stat-label">Avg price/gal</div><div class="stat-value">$${avgPrice}</div></div>
+    </div>
+
+    <div class="canvas-wrap" id="canvas-wrap-${Date.now()}">
+      <canvas id="worm-canvas" height="340"></canvas>
+      <div class="tooltip" id="worm-tip"></div>
+    </div>
+
+    <div class="legend">
+      <div class="leg"><div class="ldot" style="background:#185FA5"></div>Route worm</div>
+      <div class="leg"><div class="ldot" style="background:#27500A"></div>Start / End</div>
+      <div class="leg"><div class="ldot" style="background:#D85A30"></div>Fuel stop (hover)</div>
+      <div class="leg"><div class="ldot" style="background:#EF9F27"></div>Mile markers</div>
+    </div>
+
+    <button class="replay-btn" onclick="replayAnim()">&#9654; Replay animation</button>
+
+    <div class="stops-section" style="margin-top:24px">
+      <h2>Fuel stop details</h2>
+      <div class="stops-grid" id="stops-grid"></div>
+    </div>
+  `;
+
+  renderStopCards(data.fuel_stops);
+  initWorm(data.route_polyline, data.fuel_stops, data.start, data.end);
+}
+
+function renderStopCards(stops) {
+  const grid = document.getElementById('stops-grid');
+  if (!stops.length) { grid.innerHTML = '<p style="color:#73726c;font-size:13px">No fuel stops needed.</p>'; return; }
+  grid.innerHTML = stops.map((s, i) => `
+    <div class="stop-card">
+      <div class="stop-header">
+        <div class="stop-num">${i+1}</div>
+        <div><div class="stop-name">${s.station_name}</div><div class="stop-city">${s.city}, ${s.state}</div></div>
+      </div>
+      <div class="stop-rows">
+        <div class="stop-row"><span>Price per gallon</span><span>$${s.price_per_gallon.toFixed(3)}</span></div>
+        <div class="stop-row"><span>Gallons needed</span><span>${s.gallons_needed.toFixed(2)} gal</span></div>
+        <div class="stop-row total"><span>Stop cost</span><span>$${s.cost_at_stop.toFixed(2)}</span></div>
+      </div>
+    </div>
+  `).join('');
+}
+
+let wormData = null;
+
+function initWorm(polyline, stops, startLabel, endLabel) {
+  wormData = { polyline, stops, startLabel, endLabel };
+  drawWorm(polyline, stops, startLabel, endLabel);
+}
+
+function replayAnim() {
+  if (wormData) drawWorm(wormData.polyline, wormData.stops, wormData.startLabel, wormData.endLabel);
+}
+
+function drawWorm(polyline, stops, startLabel, endLabel) {
+  const canvas = document.getElementById('worm-canvas');
+  const tip = document.getElementById('worm-tip');
+  const wrap = canvas.parentElement;
+  if (!canvas) return;
+
+  const PAD = 52;
+  let animFrame = 0;
+  const TOTAL_FRAMES = 80;
+  let drawn = false;
+  let projPts = [], stopPts = [];
+
+  function getW() { return wrap.offsetWidth || 860; }
+
+  function project(pts, W, H) {
+    const lats = pts.map(p => p[0]), lons = pts.map(p => p[1]);
+    const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+    const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+    const scaleX = (W - PAD*2) / (maxLon - minLon || 1);
+    const scaleY = (H - PAD*2) / (maxLat - minLat || 1);
+    return pts.map(p => [
+      PAD + (p[1] - minLon) * scaleX,
+      H - PAD - (p[0] - minLat) * scaleY
+    ]);
+  }
+
+  function projectOne(lat, lon) {
+    const lats = polyline.map(p => p[0]), lons = polyline.map(p => p[1]);
+    const W = getW(), H = 340;
+    const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+    const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+    const scaleX = (W - PAD*2) / (maxLon - minLon || 1);
+    const scaleY = (H - PAD*2) / (maxLat - minLat || 1);
+    return [PAD + (lon - minLon)*scaleX, H - PAD - (lat - minLat)*scaleY];
+  }
+
+  function render(progress) {
+    const W = getW(), H = 340;
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    projPts = project(polyline, W, H);
+    stopPts = stops.map(s => projectOne(s.location.lat, s.location.lon));
+
+    const n = Math.max(2, Math.floor(projPts.length * progress));
+    const pts = projPts.slice(0, n);
+
+    ctx.clearRect(0, 0, W, H);
+
+    for (let i = 1; i < pts.length; i++) {
+      const t = i / pts.length;
+      ctx.beginPath();
+      ctx.moveTo(pts[i-1][0], pts[i-1][1]);
+      ctx.lineTo(pts[i][0], pts[i][1]);
+      ctx.strokeStyle = `rgb(${Math.round(24+t*10)},${Math.round(95+t*55)},${Math.round(165-t*10)})`;
+      ctx.lineWidth = Math.max(4, 11 - t*4);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.strokeStyle = 'rgba(24,95,165,0.12)';
+    ctx.lineWidth = 20;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    const interval = Math.max(1, Math.floor(pts.length / 7));
+    for (let i = interval; i < pts.length - 1; i += interval) {
+      ctx.beginPath(); ctx.arc(pts[i][0], pts[i][1], 5, 0, Math.PI*2);
+      ctx.fillStyle = '#EF9F27'; ctx.fill();
+      ctx.beginPath(); ctx.arc(pts[i][0], pts[i][1], 3, 0, Math.PI*2);
+      ctx.fillStyle = '#fff'; ctx.fill();
+    }
+
+    const head = pts[pts.length-1];
+    ctx.beginPath(); ctx.arc(head[0], head[1], 10, 0, Math.PI*2);
+    ctx.fillStyle = '#185FA5'; ctx.fill();
+    ctx.beginPath(); ctx.arc(head[0], head[1], 5, 0, Math.PI*2);
+    ctx.fillStyle = '#fff'; ctx.fill();
+
+    if (progress >= 1) {
+      stops.forEach((s, idx) => {
+        const [sx, sy] = stopPts[idx];
+        ctx.beginPath(); ctx.arc(sx, sy, 14, 0, Math.PI*2);
+        ctx.fillStyle = 'rgba(216,90,48,0.15)'; ctx.fill();
+        ctx.beginPath(); ctx.arc(sx, sy, 10, 0, Math.PI*2);
+        ctx.fillStyle = '#D85A30'; ctx.fill();
+        ctx.beginPath(); ctx.arc(sx, sy, 5, 0, Math.PI*2);
+        ctx.fillStyle = '#fff'; ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.font = '500 9px -apple-system, sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(idx+1, sx, sy);
+      });
+
+      const startPt = projPts[0];
+      ctx.beginPath(); ctx.arc(startPt[0], startPt[1], 10, 0, Math.PI*2);
+      ctx.fillStyle = '#27500A'; ctx.fill();
+      ctx.beginPath(); ctx.arc(startPt[0], startPt[1], 5, 0, Math.PI*2);
+      ctx.fillStyle = '#fff'; ctx.fill();
+
+      const endPt = projPts[projPts.length-1];
+      ctx.beginPath(); ctx.arc(endPt[0], endPt[1], 10, 0, Math.PI*2);
+      ctx.fillStyle = '#27500A'; ctx.fill();
+      ctx.beginPath(); ctx.arc(endPt[0], endPt[1], 5, 0, Math.PI*2);
+      ctx.fillStyle = '#fff'; ctx.fill();
+
+      [
+        { pt: startPt, text: startLabel.split(',')[0], align: 'left' },
+        { pt: endPt, text: endLabel.split(',')[0], align: 'right' }
+      ].forEach(({ pt, text, align }) => {
+        const ox = align === 'left' ? 16 : -16;
+        ctx.font = '500 13px -apple-system, sans-serif';
+        ctx.textAlign = align; ctx.textBaseline = 'middle';
+        ctx.fillStyle = 'rgba(255,255,255,0.8)';
+        ctx.fillText(text, pt[0]+ox+1, pt[1]+1);
+        ctx.fillStyle = '#1a1a18';
+        ctx.fillText(text, pt[0]+ox, pt[1]);
+      });
+
+      drawn = true;
+    }
+  }
+
+  function anim() {
+    animFrame++;
+    render(Math.min(animFrame / TOTAL_FRAMES, 1));
+    if (animFrame < TOTAL_FRAMES) requestAnimationFrame(anim);
+  }
+
+  canvas.onmousemove = (e) => {
+    if (!drawn) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
+    const my = (e.clientY - rect.top) * (canvas.height / rect.height);
+    let hit = null;
+    stops.forEach((s, i) => {
+      const [sx, sy] = stopPts[i];
+      if (Math.hypot(mx-sx, my-sy) < 20) hit = { s, i };
+    });
+    if (hit) {
+      tip.style.display = 'block';
+      tip.innerHTML = `
+        <div class="tooltip-name">Stop ${hit.i+1}: ${hit.s.station_name}</div>
+        <div class="tooltip-city">${hit.s.city}, ${hit.s.state}</div>
+        <div class="tooltip-row"><span>Price/gal</span><span>$${hit.s.price_per_gallon.toFixed(3)}</span></div>
+        <div class="tooltip-row"><span>Gallons</span><span>${hit.s.gallons_needed.toFixed(2)}</span></div>
+        <div class="tooltip-row total"><span>Stop cost</span><span>$${hit.s.cost_at_stop.toFixed(2)}</span></div>
+      `;
+      const cx = e.clientX - wrap.getBoundingClientRect().left;
+      const cy = e.clientY - wrap.getBoundingClientRect().top;
+      tip.style.left = (cx + 16) + 'px';
+      tip.style.top = Math.max(8, cy - 80) + 'px';
+      canvas.style.cursor = 'pointer';
+    } else {
+      tip.style.display = 'none';
+      canvas.style.cursor = 'default';
+    }
+  };
+
+  canvas.onmouseleave = () => { tip.style.display = 'none'; };
+
+  animFrame = 0; drawn = false;
+  requestAnimationFrame(anim);
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') fetchRoute();
+});
+</script>
+</body>
+</html>
